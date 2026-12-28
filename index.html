@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mr楊的视频剪辑小工具</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; background:#14161c; color:#f2f3f7; }
+  header { padding:18px 20px 6px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:#9aa3b5; font-size:13px; }
+  main { max-width:860px; margin:0 auto; padding:14px 16px 40px; }
+  .stage { background:#000; border-radius:14px; overflow:hidden; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; }
+  canvas { width:100%; height:100%; object-fit:contain; }
+  .empty { color:#8b93a5; font-size:15px; padding:30px; text-align:center; }
+  .panel { background:#1e212b; border-radius:14px; padding:16px; margin-top:14px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:10px 0; }
+  label { font-size:13px; color:#c6ccd9; min-width:86px; }
+  input[type=range] { flex:1; min-width:140px; accent-color:#ffb84d; }
+  input[type=text] { flex:1; min-width:160px; padding:9px 12px; border-radius:9px; border:1px solid #343a4a; background:#14161c; color:#fff; font-size:15px; }
+  select { padding:8px; border-radius:9px; border:1px solid #343a4a; background:#14161c; color:#fff; }
+  button { border:0; border-radius:10px; padding:11px 18px; font-size:15px; cursor:pointer; background:#2b3040; color:#fff; }
+  button.primary { background:#ffb84d; color:#231600; font-weight:600; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .val { font-size:13px; color:#ffb84d; min-width:52px; text-align:right; }
+  .hint { font-size:12px; color:#8b93a5; line-height:1.6; }
+  #status { font-size:13px; color:#9fe8b1; min-height:18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 Mr楊的视频剪辑小工具</h1>
+  <div class="sub">在浏览器里剪辑，视频不会上传到任何服务器</div>
+</header>
+<main>
+  <div class="stage">
+    <div class="empty" id="empty">先点下面「选择视频」，从手机或电脑里选一段视频</div>
+    <canvas id="canvas" width="1280" height="720" style="display:none"></canvas>
+  </div>
+  <video id="video" playsinline style="display:none"></video>
+
+  <div class="panel">
+    <div class="row">
+      <label for="file">视频文件</label>
+      <input type="file" id="file" accept="video/*">
+    </div>
+    <div class="row">
+      <button id="playBtn" class="primary" disabled>▶ 播放</button>
+      <span class="val" id="timeLabel">0.0 / 0.0 秒</span>
+    </div>
+    <div class="row">
+      <label>开始时间</label>
+      <input type="range" id="startRange" min="0" max="0" step="0.1" value="0" disabled>
+      <span class="val" id="startVal">0.0 秒</span>
+    </div>
+    <div class="row">
+      <label>结束时间</label>
+      <input type="range" id="endRange" min="0" max="0" step="0.1" value="0" disabled>
+      <span class="val" id="endVal">0.0 秒</span>
+    </div>
+    <div class="row">
+      <label>播放速度</label>
+      <select id="speed">
+        <option value="0.5">0.5 倍（慢动作）</option>
+        <option value="1" selected>1 倍（正常）</option>
+        <option value="1.5">1.5 倍</option>
+        <option value="2">2 倍（快进）</option>
+      </select>
+      <label style="min-width:auto"><input type="checkbox" id="mute"> 静音</label>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="row">
+      <label>画面滤镜</label>
+      <select id="filter">
+        <option value="none">原图</option>
+        <option value="warm">暖阳</option>
+        <option value="fresh">清新</option>
+        <option value="bw">黑白</option>
+        <option value="vintage">复古</option>
+      </select>
+    </div>
+    <div class="row"><label>亮度</label><input type="range" id="bright" min="50" max="150" value="100"><span class="val" id="brightVal">100%</span></div>
+    <div class="row"><label>对比度</label><input type="range" id="contrast" min="50" max="150" value="100"><span class="val" id="contrastVal">100%</span></div>
+    <div class="row"><label>饱和度</label><input type="range" id="saturate" min="0" max="200" value="100"><span class="val" id="saturateVal">100%</span></div>
+    <div class="row">
+      <label>字幕文字</label>
+      <input type="text" id="caption" placeholder="比如：清晨的路上，风景正好">
+    </div>
+    <div class="row">
+      <label>字幕位置</label>
+      <select id="captionPos">
+        <option value="bottom" selected>底部</option>
+        <option value="top">顶部</option>
+        <option value="center">中间</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="row">
+      <button id="exportBtn" class="primary" disabled>⬇ 导出剪辑好的视频</button>
+      <span id="status"></span>
+    </div>
+    <div class="hint">
+      导出说明：点导出后视频会从「开始时间」自动播放到「结束时间」并录制，录完自动下载（WebM 格式，微信/抖音一般可直接发；如需 MP4 可再转换）。导出时请不要切换页面。建议剪 60 秒以内的短视频，效果最稳。
+    </div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d');
+let loaded = false, exporting = false;
+
+const FILTERS = {
+  none:    '',
+  warm:    'sepia(0.35) saturate(1.25) hue-rotate(-8deg)',
+  fresh:   'saturate(1.3) contrast(1.05) hue-rotate(6deg)',
+  bw:      'grayscale(1) contrast(1.1)',
+  vintage: 'sepia(0.55) contrast(0.92) brightness(1.05)'
+};
+
+function filterCSS() {
+  const base = FILTERS[$('filter').value] || '';
+  return (base + ' brightness(' + $('bright').value + '%) contrast(' + $('contrast').value + '%) saturate(' + $('saturate').value + '%)').trim();
+}
+
+function draw() {
+  if (!loaded) return;
+  ctx.filter = filterCSS();
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  ctx.filter = 'none';
+  const text = $('caption').value.trim();
+  if (text) {
+    const size = Math.round(canvas.width * 0.045);
+    ctx.font = '600 ' + size + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    const pos = $('captionPos').value;
+    const y = pos === 'top' ? size * 1.6 : pos === 'center' ? canvas.height / 2 : canvas.height - size * 1.1;
+    ctx.lineWidth = Math.max(4, size / 7);
+    ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+    ctx.strokeText(text, canvas.width / 2, y);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(text, canvas.width / 2, y);
+  }
+  $('timeLabel').textContent = video.currentTime.toFixed(1) + ' / ' + (video.duration || 0).toFixed(1) + ' 秒';
+}
+
+function loop() {
+  draw();
+  if (loaded && !video.paused) {
+    const end = parseFloat($('endRange').value);
+    if (end > 0 && video.currentTime >= end) {
+      video.pause();
+      $('playBtn').textContent = '▶ 播放';
+      if (exporting) stopExport();
+    }
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+$('file').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  video.src = URL.createObjectURL(f);
+  video.load();
+});
+
+video.addEventListener('loadedmetadata', () => {
+  loaded = true;
+  const d = video.duration;
+  canvas.width = video.videoWidth || 1280;
+  canvas.height = video.videoHeight || 720;
+  canvas.style.display = 'block';
+  $('empty').style.display = 'none';
+  for (const id of ['startRange', 'endRange']) {
+    $(id).max = d.toFixed(1); $(id).disabled = false;
+  }
+  $('startRange').value = 0;
+  $('endRange').value = d.toFixed(1);
+  $('startVal').textContent = '0.0 秒';
+  $('endVal').textContent = d.toFixed(1) + ' 秒';
+  $('playBtn').disabled = false;
+  $('exportBtn').disabled = false;
+  $('status').textContent = '视频已载入，可以开始剪辑了';
+  draw();
+});
+
+$('startRange').addEventListener('input', () => {
+  let s = parseFloat($('startRange').value), en = parseFloat($('endRange').value);
+  if (s >= en) { s = Math.max(0, en - 0.1); $('startRange').value = s; }
+  $('startVal').textContent = s.toFixed(1) + ' 秒';
+  video.currentTime = s;
+});
+$('endRange').addEventListener('input', () => {
+  let s = parseFloat($('startRange').value), en = parseFloat($('endRange').value);
+  if (en <= s) { en = s + 0.1; $('endRange').value = en; }
+  $('endVal').textContent = en.toFixed(1) + ' 秒';
+});
+
+$('playBtn').addEventListener('click', () => {
+  if (video.paused) {
+    const s = parseFloat($('startRange').value), en = parseFloat($('endRange').value);
+    if (video.currentTime < s || video.currentTime >= en) video.currentTime = s;
+    video.playbackRate = parseFloat($('speed').value);
+    video.muted = $('mute').checked;
+    video.play();
+    $('playBtn').textContent = '⏸ 暂停';
+  } else {
+    video.pause();
+    $('playBtn').textContent = '▶ 播放';
+  }
+});
+$('speed').addEventListener('change', () => video.playbackRate = parseFloat($('speed').value));
+$('mute').addEventListener('change', () => video.muted = $('mute').checked);
+for (const id of ['bright', 'contrast', 'saturate']) {
+  $(id).addEventListener('input', () => { $(id + 'Val').textContent = $(id).value + '%'; draw(); });
+}
+for (const id of ['filter', 'caption', 'captionPos']) {
+  $(id).addEventListener('input', draw);
+  $(id).addEventListener('change', draw);
+}
+
+let recorder = null, chunks = [];
+function stopExport() {
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+}
+
+$('exportBtn').addEventListener('click', async () => {
+  if (!loaded || exporting) return;
+  exporting = true;
+  chunks = [];
+  $('exportBtn').disabled = true;
+  $('status').textContent = '正在导出，请等视频播放完…';
+
+  const stream = canvas.captureStream(30);
+  try {
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaElementSource(video);
+    const dest = audioCtx.createMediaStreamDestination();
+    src.connect(dest);
+    src.connect(audioCtx.destination);
+    if (!$('mute').checked) {
+      dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+    }
+  } catch (err) { /* 无音频轨道时只导出画面 */ }
+
+  const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+    .find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+  recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8000000 } : undefined);
+  recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  recorder.onstop = () => {
+    exporting = false;
+    $('exportBtn').disabled = false;
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '剪辑好的视频.webm';
+    a.click();
+    $('status').textContent = '导出完成，已开始下载 🎉';
+  };
+
+  video.currentTime = parseFloat($('startRange').value);
+  video.playbackRate = parseFloat($('speed').value);
+  video.muted = false;
+  await video.play();
+  recorder.start(200);
+});
+</script>
+</body>
+</html>
